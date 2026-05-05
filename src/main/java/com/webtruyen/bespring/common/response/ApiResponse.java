@@ -1,15 +1,24 @@
 package com.webtruyen.bespring.common.response;
 
-public record ApiResponse(int code, String message, Object data) {
-    public static ApiResponse ok(Object data) {
-        return new ApiResponse(200, "success", data);
-    }
+import com.fasterxml.jackson.annotation.JsonInclude;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.experimental.FieldDefaults;
 
-    public static ApiResponse ok(String message, Object data) {
-        return new ApiResponse(200, message, data);
-    }
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public class ApiResponse<T> {
 
-    public static ApiResponse error(int code, String message) {
-        return new ApiResponse(code, message, null);
-    }
+    @Builder.Default
+    int code = 200;
+
+    String message;
+    T data;
 }

@@ -4,6 +4,7 @@ import com.webtruyen.bespring.common.response.ApiResponse;
 import com.webtruyen.bespring.dto.payment.CreatePaymentRequest;
 import com.webtruyen.bespring.security.CurrentUser;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -12,7 +13,10 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import com.webtruyen.bespring.service.payment.PaymentService;
 
+import java.util.Map;
+
 @RestController
+@RequiredArgsConstructor
 @RequestMapping("/payment")
 public class PaymentController {
 
@@ -21,14 +25,14 @@ public class PaymentController {
     @Value("${app.frontend-url:http://localhost:3000}")
     private String frontendUrl;
 
-    public PaymentController(PaymentService paymentService) {
-        this.paymentService = paymentService;
-    }
-
     @PostMapping("/pay")
-    public ApiResponse create(@Valid @RequestBody CreatePaymentRequest request,
+    public ApiResponse<Object> create(@Valid @RequestBody CreatePaymentRequest request,
                               @AuthenticationPrincipal CurrentUser currentUser) {
-        return ApiResponse.ok(paymentService.create(request, currentUser));
+        return ApiResponse.<Object>builder()
+                .code(201)
+                .message("Tạo yêu cầu thanh toán thành công")
+                .data(paymentService.create(request, currentUser))
+                .build();
     }
 
     @GetMapping("/check/{id}")
@@ -45,22 +49,35 @@ public class PaymentController {
     }
 
     @GetMapping
-    public ApiResponse findAll() {
-        return ApiResponse.ok(paymentService.findAll());
+    public ApiResponse<Object> findAll(@RequestParam(required = false) Map<String, String> queryParams) {
+        return ApiResponse.<Object>builder()
+                .message("Lấy danh sách giao dịch thành công")
+                .data(paymentService.findAll(queryParams))
+                .build();
     }
 
     @GetMapping("/{id}")
-    public ApiResponse findOne(@PathVariable long id) {
-        return ApiResponse.ok(paymentService.findOne(id));
+    public ApiResponse<Object> findOne(@PathVariable String id) {
+        return ApiResponse.<Object>builder()
+                .message("Lấy thông tin giao dịch thành công")
+                .data(paymentService.findOne(id))
+                .build();
     }
 
     @PatchMapping("/{id}")
-    public ApiResponse update(@PathVariable long id) {
-        return ApiResponse.ok(paymentService.update(id));
+    public ApiResponse<Object> update(@PathVariable String id,
+                                      @RequestBody Map<String, String> body) {
+        return ApiResponse.<Object>builder()
+                .message("Cập nhật giao dịch thành công")
+                .data(paymentService.update(id, body.get("status")))
+                .build();
     }
 
     @DeleteMapping("/{id}")
-    public ApiResponse remove(@PathVariable long id) {
-        return ApiResponse.ok(paymentService.remove(id));
+    public ApiResponse<Object> remove(@PathVariable String id) {
+        return ApiResponse.<Object>builder()
+                .message("Xóa giao dịch thành công")
+                .data(paymentService.remove(id))
+                .build();
     }
 }

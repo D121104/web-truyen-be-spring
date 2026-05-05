@@ -5,6 +5,7 @@ import com.webtruyen.bespring.security.CurrentUser;
 import com.webtruyen.bespring.dto.translatorgroups.CreateTranslatorGroupRequest;
 import com.webtruyen.bespring.dto.translatorgroups.UpdateTranslatorGroupRequest;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import com.webtruyen.bespring.service.translatorgroups.TranslatorGroupsService;
@@ -12,44 +13,60 @@ import com.webtruyen.bespring.service.translatorgroups.TranslatorGroupsService;
 import java.util.Map;
 
 @RestController
+@RequiredArgsConstructor
 @RequestMapping("/translator.groups")
 public class TranslatorGroupsController {
 
     private final TranslatorGroupsService translatorGroupsService;
 
-    public TranslatorGroupsController(TranslatorGroupsService translatorGroupsService) {
-        this.translatorGroupsService = translatorGroupsService;
-    }
-
     @PostMapping
-    public ApiResponse create(@Valid @RequestBody CreateTranslatorGroupRequest request,
+    public ApiResponse<Object> create(@Valid @RequestBody CreateTranslatorGroupRequest request,
                               @AuthenticationPrincipal CurrentUser currentUser) {
-        return ApiResponse.ok(translatorGroupsService.create(request, currentUser));
+        return ApiResponse.<Object>builder()
+                .code(201)
+                .message("Tạo nhóm dịch thành công")
+                .data(translatorGroupsService.create(request, currentUser))
+                .build();
     }
 
     @GetMapping
-    public ApiResponse findAll(@RequestParam Map<String, String> queryParams) {
-        return ApiResponse.ok(translatorGroupsService.findAll(queryParams));
+    public ApiResponse<Object> findAll(@RequestParam Map<String, String> queryParams) {
+        return ApiResponse.<Object>builder()
+                .message("Lấy danh sách nhóm dịch thành công")
+                .data(translatorGroupsService.findAll(queryParams))
+                .build();
     }
 
     @GetMapping("/groups/by-user")
-    public ApiResponse findByUser(@RequestParam Map<String, String> queryParams,
+    public ApiResponse<Object> findByUser(@RequestParam Map<String, String> queryParams,
                                   @AuthenticationPrincipal CurrentUser currentUser) {
-        return ApiResponse.ok(translatorGroupsService.findByUser(queryParams, currentUser.id()));
+        return ApiResponse.<Object>builder()
+                .message("Lấy nhóm dịch theo người dùng thành công")
+                .data(translatorGroupsService.findByUser(queryParams, currentUser.id()))
+                .build();
     }
 
     @GetMapping("/group/{groupId}")
-    public ApiResponse findByGroupId(@PathVariable String groupId) {
-        return ApiResponse.ok(translatorGroupsService.findByGroupId(groupId));
+    public ApiResponse<Object> findByGroupId(@PathVariable String groupId) {
+        return ApiResponse.<Object>builder()
+                .message("Lấy thông tin nhóm dịch thành công")
+                .data(translatorGroupsService.findByGroupId(groupId))
+                .build();
     }
 
     @PatchMapping
-    public ApiResponse update(@RequestBody UpdateTranslatorGroupRequest request) {
-        return ApiResponse.ok(translatorGroupsService.update(request));
+    public ApiResponse<Object> update(@RequestBody UpdateTranslatorGroupRequest request) {
+        return ApiResponse.<Object>builder()
+                .message("Cập nhật nhóm dịch thành công")
+                .data(translatorGroupsService.update(request))
+                .build();
     }
 
     @DeleteMapping("/{id}")
-    public ApiResponse remove(@PathVariable String id) {
-        return ApiResponse.ok(translatorGroupsService.remove(id));
+    public ApiResponse<Object> remove(@PathVariable String id) {
+        return ApiResponse.<Object>builder()
+                .message("Xóa nhóm dịch thành công")
+                .data(translatorGroupsService.remove(id))
+                .build();
     }
 }

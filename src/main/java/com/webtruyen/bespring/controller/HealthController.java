@@ -10,8 +10,11 @@ import java.util.Map;
 public class HealthController {
 
     @GetMapping("/")
-    public ApiResponse root() {
-        return ApiResponse.ok(Map.of("message", "Hello World!"));
+    public ApiResponse<Map<String, String>> root() {
+        return ApiResponse.<Map<String, String>>builder()
+                .message("Hello World!")
+                .data(Map.of("message", "Hello World!"))
+                .build();
     }
 
     @GetMapping("/health")

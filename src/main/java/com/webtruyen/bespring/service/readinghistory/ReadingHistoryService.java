@@ -2,17 +2,20 @@ package com.webtruyen.bespring.service.readinghistory;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.webtruyen.bespring.common.exception.NotFoundException;
+import com.webtruyen.bespring.common.exception.AppException;
+import com.webtruyen.bespring.common.exception.ErrorCode;
 import com.webtruyen.bespring.shared.model.Book;
 import com.webtruyen.bespring.shared.model.Chapter;
 import com.webtruyen.bespring.repository.BookRepository;
 import com.webtruyen.bespring.repository.ChapterRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
 
 @Service
+@RequiredArgsConstructor
 public class ReadingHistoryService {
 
     private final StringRedisTemplate stringRedisTemplate;
@@ -20,23 +23,13 @@ public class ReadingHistoryService {
     private final ChapterRepository chapterRepository;
     private final ObjectMapper objectMapper;
 
-    public ReadingHistoryService(StringRedisTemplate stringRedisTemplate,
-                                 BookRepository bookRepository,
-                                 ChapterRepository chapterRepository,
-                                 ObjectMapper objectMapper) {
-        this.stringRedisTemplate = stringRedisTemplate;
-        this.bookRepository = bookRepository;
-        this.chapterRepository = chapterRepository;
-        this.objectMapper = objectMapper;
-    }
-
     public Map<String, Object> saveReadingHistory(String userId, String bookId, String chapterId, Long time) {
         String key = "reading_history:" + userId;
 
         Book book = bookRepository.findById(bookId)
-            .orElseThrow(() -> new NotFoundException("Book not found"));
+            .orElseThrow(() -> new AppException(ErrorCode.BOOK_NOT_FOUND));
         Chapter chapter = chapterRepository.findById(chapterId)
-            .orElseThrow(() -> new NotFoundException("Chapter not found"));
+            .orElseThrow(() -> new AppException(ErrorCode.CHAPTER_NOT_FOUND));
 
         Map<String, Object> value = new LinkedHashMap<>();
         value.put("bookId", bookId);
@@ -51,7 +44,7 @@ public class ReadingHistoryService {
             stringRedisTemplate.opsForList().leftPush(key, payload);
             stringRedisTemplate.opsForList().trim(key, 0, 99);
         } catch (Exception e) {
-            throw new RuntimeException(e);
+            throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION);
         }
 
         return Map.of("success", true);

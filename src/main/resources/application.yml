@@ -27,6 +27,7 @@ spring:
 
 app:
   frontend-url: ${FRONTEND_URL:http://localhost:3000}
+  backend-url: ${BACKEND_URL:http://localhost:8080}
   jwt:
     secret: ${JWT_SECRET:change-me}
     access-expired: ${JWT_ACCESS_TOKEN_EXPIRED:100d}

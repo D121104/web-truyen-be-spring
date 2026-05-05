@@ -3,8 +3,8 @@ package com.webtruyen.bespring.service.chapters;
 import com.webtruyen.bespring.dto.chapters.BuyChapterRequest;
 import com.webtruyen.bespring.dto.chapters.CreateChapterRequest;
 import com.webtruyen.bespring.dto.chapters.UpdateChapterRequest;
-import com.webtruyen.bespring.common.exception.BadRequestException;
-import com.webtruyen.bespring.common.exception.NotFoundException;
+import com.webtruyen.bespring.common.exception.AppException;
+import com.webtruyen.bespring.common.exception.ErrorCode;
 import com.webtruyen.bespring.common.response.PageMeta;
 import com.webtruyen.bespring.common.response.PageResult;
 import com.webtruyen.bespring.common.util.QueryHelper;
@@ -15,6 +15,7 @@ import com.webtruyen.bespring.shared.model.User;
 import com.webtruyen.bespring.repository.BookRepository;
 import com.webtruyen.bespring.repository.ChapterRepository;
 import com.webtruyen.bespring.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -29,22 +30,13 @@ import java.util.List;
 import java.util.Map;
 
 @Service
+@RequiredArgsConstructor
 public class ChaptersService {
 
     private final ChapterRepository chapterRepository;
     private final BookRepository bookRepository;
     private final UserRepository userRepository;
     private final MongoTemplate mongoTemplate;
-
-    public ChaptersService(ChapterRepository chapterRepository,
-                           BookRepository bookRepository,
-                           UserRepository userRepository,
-                           MongoTemplate mongoTemplate) {
-        this.chapterRepository = chapterRepository;
-        this.bookRepository = bookRepository;
-        this.userRepository = userRepository;
-        this.mongoTemplate = mongoTemplate;
-    }
 
     public Chapter create(CreateChapterRequest request, String bookId) {
         Chapter chapter = Chapter.builder()
@@ -65,7 +57,7 @@ public class ChaptersService {
 
         if (bookId != null && !bookId.isBlank()) {
             Book book = bookRepository.findById(bookId)
-                .orElseThrow(() -> new NotFoundException("Book not found"));
+                .orElseThrow(() -> new AppException(ErrorCode.BOOK_NOT_FOUND));
             if (!book.getChapters().contains(saved.getId())) {
                 book.getChapters().add(saved.getId());
                 book.setUpdatedAt(Instant.now());
@@ -100,12 +92,12 @@ public class ChaptersService {
 
     public Chapter findOne(String id) {
         return chapterRepository.findById(id)
-            .orElseThrow(() -> new BadRequestException("Chapter not found"));
+            .orElseThrow(() -> new AppException(ErrorCode.CHAPTER_NOT_FOUND));
     }
 
     public Map<String, Object> update(UpdateChapterRequest request) {
         if (request.getId() == null || request.getId().isBlank()) {
-            throw new BadRequestException("ID is required");
+            throw new AppException(ErrorCode.CHAPTER_ID_REQUIRED);
         }
 
         Chapter chapter = findOne(request.getId());
@@ -167,17 +159,17 @@ public class ChaptersService {
     public Map<String, Object> buyChapter(BuyChapterRequest request) {
         Chapter chapter = findOne(request.getChapterId());
         User user = userRepository.findById(request.getUserId())
-            .orElseThrow(() -> new BadRequestException("User not found"));
+            .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
 
         if (chapter.getUsers() != null && chapter.getUsers().contains(request.getUserId())) {
-            throw new BadRequestException("You have already bought this chapter");
+            throw new AppException(ErrorCode.CHAPTER_ALREADY_BOUGHT);
         }
 
         int userCoin = user.getCoin() == null ? 0 : user.getCoin();
         int chapterPrice = chapter.getPrice() == null ? 0 : chapter.getPrice();
 
         if (userCoin < chapterPrice) {
-            throw new BadRequestException("Insufficient balance to buy this chapter");
+            throw new AppException(ErrorCode.INSUFFICIENT_BALANCE);
         }
 
         user.setCoin(userCoin - chapterPrice);

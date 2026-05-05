@@ -2,13 +2,14 @@ package com.webtruyen.bespring.service.categories;
 
 import com.webtruyen.bespring.dto.categories.CreateCategoryRequest;
 import com.webtruyen.bespring.dto.categories.UpdateCategoryRequest;
-import com.webtruyen.bespring.common.exception.BadRequestException;
-import com.webtruyen.bespring.common.exception.NotFoundException;
+import com.webtruyen.bespring.common.exception.AppException;
+import com.webtruyen.bespring.common.exception.ErrorCode;
 import com.webtruyen.bespring.common.response.PageMeta;
 import com.webtruyen.bespring.common.response.PageResult;
 import com.webtruyen.bespring.common.util.QueryHelper;
 import com.webtruyen.bespring.shared.model.Category;
 import com.webtruyen.bespring.repository.CategoryRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -20,19 +21,15 @@ import java.util.List;
 import java.util.Map;
 
 @Service
+@RequiredArgsConstructor
 public class CategoriesService {
 
     private final CategoryRepository categoryRepository;
     private final MongoTemplate mongoTemplate;
 
-    public CategoriesService(CategoryRepository categoryRepository, MongoTemplate mongoTemplate) {
-        this.categoryRepository = categoryRepository;
-        this.mongoTemplate = mongoTemplate;
-    }
-
     public Map<String, Object> create(CreateCategoryRequest request) {
         if (categoryRepository.existsByCategoryName(request.getCategoryName())) {
-            throw new BadRequestException("Category already exist");
+            throw new AppException(ErrorCode.CATEGORY_ALREADY_EXISTS);
         }
 
         Category category = Category.builder()
@@ -70,7 +67,7 @@ public class CategoriesService {
 
     public Category findOne(String id) {
         return categoryRepository.findById(id)
-            .orElseThrow(() -> new NotFoundException("Category not found"));
+            .orElseThrow(() -> new AppException(ErrorCode.CATEGORY_NOT_FOUND));
     }
 
     public Map<String, Object> update(UpdateCategoryRequest request) {

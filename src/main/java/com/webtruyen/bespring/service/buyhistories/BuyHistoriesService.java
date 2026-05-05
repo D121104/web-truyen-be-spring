@@ -2,9 +2,11 @@ package com.webtruyen.bespring.service.buyhistories;
 
 import com.webtruyen.bespring.dto.buyhistories.CreateBuyHistoryRequest;
 import com.webtruyen.bespring.dto.buyhistories.UpdateBuyHistoryRequest;
-import com.webtruyen.bespring.common.exception.NotFoundException;
+import com.webtruyen.bespring.common.exception.AppException;
+import com.webtruyen.bespring.common.exception.ErrorCode;
 import com.webtruyen.bespring.shared.model.BuyHistory;
 import com.webtruyen.bespring.repository.BuyHistoryRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -12,13 +14,10 @@ import java.util.List;
 import java.util.Map;
 
 @Service
+@RequiredArgsConstructor
 public class BuyHistoriesService {
 
     private final BuyHistoryRepository buyHistoryRepository;
-
-    public BuyHistoriesService(BuyHistoryRepository buyHistoryRepository) {
-        this.buyHistoryRepository = buyHistoryRepository;
-    }
 
     public BuyHistory create(CreateBuyHistoryRequest request) {
         BuyHistory buyHistory = BuyHistory.builder()
@@ -37,7 +36,7 @@ public class BuyHistoriesService {
 
     public BuyHistory findOne(String id) {
         return buyHistoryRepository.findById(id)
-            .orElseThrow(() -> new NotFoundException("Buy history not found"));
+            .orElseThrow(() -> new AppException(ErrorCode.BUY_HISTORY_NOT_FOUND));
     }
 
     public BuyHistory update(String id, UpdateBuyHistoryRequest request) {

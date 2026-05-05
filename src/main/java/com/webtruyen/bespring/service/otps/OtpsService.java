@@ -1,10 +1,13 @@
 package com.webtruyen.bespring.service.otps;
 
-import com.webtruyen.bespring.common.exception.BadRequestException;
+import com.webtruyen.bespring.common.exception.AppException;
+import com.webtruyen.bespring.common.exception.ErrorCode;
 import com.webtruyen.bespring.dto.otps.CreateOtpRequest;
 import com.webtruyen.bespring.shared.model.OtpToken;
 import com.webtruyen.bespring.repository.OtpTokenRepository;
 import com.webtruyen.bespring.service.users.UsersService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
@@ -14,6 +17,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
 @Service
+@RequiredArgsConstructor
 public class OtpsService {
 
     private final OtpTokenRepository otpTokenRepository;
@@ -21,19 +25,14 @@ public class OtpsService {
     private final JavaMailSender mailSender;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    public OtpsService(OtpTokenRepository otpTokenRepository,
-                       UsersService usersService,
-                       JavaMailSender mailSender) {
-        this.otpTokenRepository = otpTokenRepository;
-        this.usersService = usersService;
-        this.mailSender = mailSender;
-    }
+    @Value("${app.backend-url:http://localhost:8080}")
+    private String backendUrl;
 
     public OtpToken create(CreateOtpRequest request) {
         usersService.findByEmail(request.getEmail());
 
         otpTokenRepository.findByEmail(request.getEmail()).ifPresent(existing -> {
-            throw new BadRequestException("Otp already exist");
+            throw new AppException(ErrorCode.OTP_ALREADY_EXISTS);
         });
 
         String token = String.valueOf(secureRandom.nextInt(Integer.MAX_VALUE));
@@ -47,7 +46,7 @@ public class OtpsService {
             .build();
 
         OtpToken saved = otpTokenRepository.save(otpToken);
-        String link = "http://localhost:8080/api/users/password/forgot-password?token=" + token;
+        String link = backendUrl + "/api/users/password/forgot-password?token=" + token;
 
         SimpleMailMessage mail = new SimpleMailMessage();
         mail.setTo(request.getEmail());
@@ -59,8 +58,13 @@ public class OtpsService {
     }
 
     public OtpToken checkToken(String token) {
-        return otpTokenRepository.findByToken(token)
-            .orElseThrow(() -> new BadRequestException("Token not found"));
+        OtpToken otp = otpTokenRepository.findByToken(token)
+            .orElseThrow(() -> new AppException(ErrorCode.TOKEN_INVALID));
+        if (otp.getExpiredAt() != null && otp.getExpiredAt().isBefore(Instant.now())) {
+            otpTokenRepository.delete(otp);
+            throw new AppException(ErrorCode.CODE_EXPIRED);
+        }
+        return otp;
     }
 
     public void remove(String token) {

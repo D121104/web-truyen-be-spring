@@ -1,8 +1,8 @@
 package com.webtruyen.bespring.service.users;
 
 import com.webtruyen.bespring.dto.auth.RegisterRequest;
-import com.webtruyen.bespring.common.exception.BadRequestException;
-import com.webtruyen.bespring.common.exception.NotFoundException;
+import com.webtruyen.bespring.common.exception.AppException;
+import com.webtruyen.bespring.common.exception.ErrorCode;
 import com.webtruyen.bespring.common.response.PageMeta;
 import com.webtruyen.bespring.common.response.PageResult;
 import com.webtruyen.bespring.common.util.QueryHelper;
@@ -16,6 +16,7 @@ import com.webtruyen.bespring.repository.UserRepository;
 import com.webtruyen.bespring.dto.users.ChangePasswordRequest;
 import com.webtruyen.bespring.dto.users.CreateUserRequest;
 import com.webtruyen.bespring.dto.users.UpdateUserRequest;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -30,6 +31,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 @Service
+@RequiredArgsConstructor
 public class UsersService {
 
     private final UserRepository userRepository;
@@ -39,27 +41,13 @@ public class UsersService {
     private final JavaMailSender mailSender;
     private final MongoTemplate mongoTemplate;
 
-    public UsersService(UserRepository userRepository,
-                        BookRepository bookRepository,
-                        PasswordEncoder passwordEncoder,
-                        OtpsService otpsService,
-                        JavaMailSender mailSender,
-                        MongoTemplate mongoTemplate) {
-        this.userRepository = userRepository;
-        this.bookRepository = bookRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.otpsService = otpsService;
-        this.mailSender = mailSender;
-        this.mongoTemplate = mongoTemplate;
-    }
-
     public boolean isEmailExist(String email) {
         return userRepository.existsByEmail(email);
     }
 
     public Map<String, Object> create(CreateUserRequest request) {
         if (isEmailExist(request.getEmail())) {
-            throw new BadRequestException("Email already exist");
+            throw new AppException(ErrorCode.EMAIL_ALREADY_EXISTS);
         }
 
         User user = User.builder()
@@ -136,7 +124,7 @@ public class UsersService {
 
     public User findByEmail(String email) {
         return userRepository.findByEmail(email)
-            .orElseThrow(() -> new NotFoundException("User not found"));
+            .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
     }
 
     public Optional<User> findByEmailOptional(String email) {
@@ -145,7 +133,7 @@ public class UsersService {
 
     public User findByRefreshToken(String refreshToken) {
         return userRepository.findByRefreshToken(refreshToken)
-            .orElseThrow(() -> new BadRequestException("User not found or invalid refresh token"));
+            .orElseThrow(() -> new AppException(ErrorCode.INVALID_REFRESH_TOKEN));
     }
 
     public Map<String, Object> update(UpdateUserRequest request) {
@@ -169,7 +157,7 @@ public class UsersService {
 
     public Map<String, Object> handleRegister(RegisterRequest request) {
         if (isEmailExist(request.getEmail())) {
-            throw new BadRequestException("Email already exist");
+            throw new AppException(ErrorCode.EMAIL_ALREADY_EXISTS);
         }
 
         User user = User.builder()
@@ -205,11 +193,11 @@ public class UsersService {
     public void activeEmail(String id, String codeId) {
         User user = findUserById(id);
         if (user.getCodeExpiredAt() != null && user.getCodeExpiredAt().isBefore(Instant.now())) {
-            throw new BadRequestException("Code expired");
+            throw new AppException(ErrorCode.CODE_EXPIRED);
         }
 
         if (user.getCodeId() == null || !user.getCodeId().equals(codeId)) {
-            throw new BadRequestException("Invalid activation code");
+            throw new AppException(ErrorCode.INVALID_ACTIVATION_CODE);
         }
 
         user.setIsActive(true);
@@ -247,7 +235,7 @@ public class UsersService {
     public Map<String, String> changePassword(CurrentUser currentUser, ChangePasswordRequest request) {
         User user = findUserById(currentUser.id());
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new BadRequestException("Password is incorrect");
+            throw new AppException(ErrorCode.INCORRECT_PASSWORD);
         }
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         user.setUpdatedAt(Instant.now());
@@ -278,7 +266,7 @@ public class UsersService {
         user.setUpdatedAt(Instant.now());
         userRepository.save(user);
 
-        Book book = bookRepository.findById(bookId).orElseThrow(() -> new NotFoundException("Book not found"));
+        Book book = bookRepository.findById(bookId).orElseThrow(() -> new AppException(ErrorCode.BOOK_NOT_FOUND));
         if (!book.getUsers().contains(userId)) {
             book.getUsers().add(userId);
         }
@@ -290,7 +278,7 @@ public class UsersService {
 
     private User findUserById(String id) {
         return userRepository.findById(id)
-            .orElseThrow(() -> new NotFoundException("User not found"));
+            .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
     }
 
     private Map<String, Object> sanitize(User user) {

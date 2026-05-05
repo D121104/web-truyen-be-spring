@@ -1,13 +1,15 @@
 package com.webtruyen.bespring.service.comments;
 
 import com.webtruyen.bespring.dto.comments.CreateCommentRequest;
-import com.webtruyen.bespring.common.exception.BadRequestException;
+import com.webtruyen.bespring.common.exception.AppException;
+import com.webtruyen.bespring.common.exception.ErrorCode;
 import com.webtruyen.bespring.common.response.PageMeta;
 import com.webtruyen.bespring.common.response.PageResult;
 import com.webtruyen.bespring.common.util.QueryHelper;
 import com.webtruyen.bespring.security.CurrentUser;
 import com.webtruyen.bespring.shared.model.Comment;
 import com.webtruyen.bespring.repository.CommentRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -21,15 +23,11 @@ import java.util.Map;
 import java.util.Set;
 
 @Service
+@RequiredArgsConstructor
 public class CommentsService {
 
     private final CommentRepository commentRepository;
     private final MongoTemplate mongoTemplate;
-
-    public CommentsService(CommentRepository commentRepository, MongoTemplate mongoTemplate) {
-        this.commentRepository = commentRepository;
-        this.mongoTemplate = mongoTemplate;
-    }
 
     public Comment create(CreateCommentRequest request, CurrentUser user) {
         String bookId = request.getBookId();
@@ -42,7 +40,7 @@ public class CommentsService {
                 .orElse(1);
         } else {
             Comment parent = commentRepository.findById(parentId)
-                .orElseThrow(() -> new BadRequestException("Parent comment not found"));
+                .orElseThrow(() -> new AppException(ErrorCode.PARENT_COMMENT_NOT_FOUND));
 
             rightValue = parent.getRight();
 
@@ -81,10 +79,10 @@ public class CommentsService {
 
     public Comment remove(String id, CurrentUser user) {
         Comment comment = commentRepository.findById(id)
-            .orElseThrow(() -> new BadRequestException("Comment not found"));
+            .orElseThrow(() -> new AppException(ErrorCode.COMMENT_NOT_FOUND));
 
         if (!comment.getUser().equals(user.id())) {
-            throw new BadRequestException("You are not allowed to delete this comment");
+            throw new AppException(ErrorCode.COMMENT_DELETE_FORBIDDEN);
         }
 
         int leftValue = comment.getLeft();

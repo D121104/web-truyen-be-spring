@@ -1,7 +1,7 @@
 package com.webtruyen.bespring.service.translatorgroups;
 
-import com.webtruyen.bespring.common.exception.BadRequestException;
-import com.webtruyen.bespring.common.exception.NotFoundException;
+import com.webtruyen.bespring.common.exception.AppException;
+import com.webtruyen.bespring.common.exception.ErrorCode;
 import com.webtruyen.bespring.common.response.PageMeta;
 import com.webtruyen.bespring.common.response.PageResult;
 import com.webtruyen.bespring.common.util.QueryHelper;
@@ -10,6 +10,7 @@ import com.webtruyen.bespring.shared.model.TranslatorGroup;
 import com.webtruyen.bespring.repository.TranslatorGroupRepository;
 import com.webtruyen.bespring.dto.translatorgroups.CreateTranslatorGroupRequest;
 import com.webtruyen.bespring.dto.translatorgroups.UpdateTranslatorGroupRequest;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -21,19 +22,15 @@ import java.util.List;
 import java.util.Map;
 
 @Service
+@RequiredArgsConstructor
 public class TranslatorGroupsService {
 
     private final TranslatorGroupRepository translatorGroupRepository;
     private final MongoTemplate mongoTemplate;
 
-    public TranslatorGroupsService(TranslatorGroupRepository translatorGroupRepository, MongoTemplate mongoTemplate) {
-        this.translatorGroupRepository = translatorGroupRepository;
-        this.mongoTemplate = mongoTemplate;
-    }
-
     public TranslatorGroup create(CreateTranslatorGroupRequest request, CurrentUser currentUser) {
         if (translatorGroupRepository.existsByGroupName(request.getGroupName())) {
-            throw new BadRequestException("Translator group name already exists. Please choose another name.");
+            throw new AppException(ErrorCode.GROUP_NAME_ALREADY_EXISTS);
         }
 
         TranslatorGroup group = TranslatorGroup.builder()
@@ -90,7 +87,7 @@ public class TranslatorGroupsService {
 
     public TranslatorGroup findByGroupId(String groupId) {
         return translatorGroupRepository.findById(groupId)
-            .orElseThrow(() -> new NotFoundException("Translator group not found"));
+            .orElseThrow(() -> new AppException(ErrorCode.GROUP_NOT_FOUND));
     }
 
     public Map<String, Object> update(UpdateTranslatorGroupRequest request) {

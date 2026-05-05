@@ -1,12 +1,14 @@
 package com.webtruyen.bespring.service.auth;
 
 import com.webtruyen.bespring.dto.auth.RegisterRequest;
-import com.webtruyen.bespring.common.exception.BadRequestException;
+import com.webtruyen.bespring.common.exception.AppException;
+import com.webtruyen.bespring.common.exception.ErrorCode;
 import com.webtruyen.bespring.security.CurrentUser;
 import com.webtruyen.bespring.security.JwtTokenProvider;
 import com.webtruyen.bespring.shared.model.User;
 import com.webtruyen.bespring.service.users.UsersService;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
@@ -14,37 +16,33 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 
 @Service
+@RequiredArgsConstructor
 public class AuthService {
 
     private final UsersService usersService;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
+    private final GoogleOAuthService googleOAuthService;
 
     @Value("${app.jwt.refresh-expired:100d}")
     private String refreshExpired;
 
-    public AuthService(UsersService usersService,
-                       PasswordEncoder passwordEncoder,
-                       JwtTokenProvider jwtTokenProvider) {
-        this.usersService = usersService;
-        this.passwordEncoder = passwordEncoder;
-        this.jwtTokenProvider = jwtTokenProvider;
-    }
-
     public User validateUser(String usernameOrEmail, String password) {
         User user = usersService.findByEmailOptional(usernameOrEmail)
-            .orElseThrow(() -> new BadRequestException("User not exist"));
+            .orElseThrow(() -> new AppException(ErrorCode.INVALID_CREDENTIALS));
 
         if (!passwordEncoder.matches(password, user.getPassword())) {
-            throw new BadRequestException("Username or password invalid");
+            throw new AppException(ErrorCode.INVALID_CREDENTIALS);
         }
 
         if (!Boolean.TRUE.equals(user.getIsActive())) {
-            throw new BadRequestException("Account is not active");
+            throw new AppException(ErrorCode.ACCOUNT_NOT_ACTIVE);
         }
 
         return user;
@@ -111,7 +109,7 @@ public class AuthService {
                 )
             );
         } catch (Exception e) {
-            throw new BadRequestException("Invalid refresh token");
+            throw new AppException(ErrorCode.INVALID_REFRESH_TOKEN);
         }
     }
 
@@ -147,18 +145,57 @@ public class AuthService {
 
     public boolean forgotPassword(String email) {
         if (email == null || email.isBlank()) {
-            throw new BadRequestException("Invalid email");
+            throw new AppException(ErrorCode.INVALID_EMAIL);
         }
         usersService.findByEmail(email);
         return true;
     }
 
     public Map<String, String> googleAuth() {
-        return Map.of("message", "Google OAuth should be configured with Spring OAuth2 login flow");
+        return Map.of("url", googleOAuthService.getGoogleAuthUrl());
     }
 
-    public Map<String, Object> googleAuthCallback() {
-        return Map.of("access_token", "not-implemented");
+    public Map<String, Object> googleAuthCallback(String code, HttpServletResponse response) {
+        // Đổi code lấy access token
+        String accessToken = googleOAuthService.exchangeCodeForToken(code);
+
+        // Lấy thông tin user từ Google
+        GoogleOAuthService.GoogleUserInfo googleUser = googleOAuthService.getUserInfo(accessToken);
+
+        // Tìm hoặc tạo user mới
+        Optional<User> existingUser = usersService.findByEmailOptional(googleUser.email());
+        User user;
+        if (existingUser.isPresent()) {
+            user = existingUser.get();
+            // Cập nhật tên và avatar nếu chưa có
+            if (user.getAvatar() == null || user.getAvatar().isBlank()) {
+                user.setAvatar(googleUser.picture());
+            }
+            if (user.getName() == null || user.getName().isBlank()) {
+                user.setName(googleUser.name());
+            }
+            user.setIsActive(true);
+        } else {
+            // Tạo user mới từ Google
+            user = User.builder()
+                .email(googleUser.email())
+                .name(googleUser.name())
+                .avatar(googleUser.picture())
+                .password(passwordEncoder.encode(java.util.UUID.randomUUID().toString()))
+                .role("USER")
+                .coin(0)
+                .accountType("GOOGLE")
+                .isActive(true)
+                .books(new ArrayList<>())
+                .chapters(new ArrayList<>())
+                .likeBooks(new ArrayList<>())
+                .createdAt(java.time.Instant.now())
+                .updatedAt(java.time.Instant.now())
+                .build();
+        }
+
+        // Login — sinh JWT tokens
+        return login(user, response);
     }
 
     private Map<String, Object> buildClaims(User user) {

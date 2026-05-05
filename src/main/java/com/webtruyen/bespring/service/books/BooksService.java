@@ -2,14 +2,15 @@ package com.webtruyen.bespring.service.books;
 
 import com.webtruyen.bespring.dto.books.CreateBookRequest;
 import com.webtruyen.bespring.dto.books.UpdateBookRequest;
-import com.webtruyen.bespring.common.exception.BadRequestException;
-import com.webtruyen.bespring.common.exception.NotFoundException;
+import com.webtruyen.bespring.common.exception.AppException;
+import com.webtruyen.bespring.common.exception.ErrorCode;
 import com.webtruyen.bespring.common.response.PageMeta;
 import com.webtruyen.bespring.common.response.PageResult;
 import com.webtruyen.bespring.common.util.QueryHelper;
 import com.webtruyen.bespring.shared.model.*;
 import com.webtruyen.bespring.repository.*;
 import com.webtruyen.bespring.service.translatorgroups.TranslatorGroupsService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
@@ -19,6 +20,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
+@RequiredArgsConstructor
 public class BooksService {
 
     private final BookRepository bookRepository;
@@ -27,20 +29,6 @@ public class BooksService {
     private final TranslatorGroupRepository translatorGroupRepository;
     private final UserRepository userRepository;
     private final TranslatorGroupsService translatorGroupsService;
-
-    public BooksService(BookRepository bookRepository,
-                        ChapterRepository chapterRepository,
-                        CategoryRepository categoryRepository,
-                        TranslatorGroupRepository translatorGroupRepository,
-                        UserRepository userRepository,
-                        TranslatorGroupsService translatorGroupsService) {
-        this.bookRepository = bookRepository;
-        this.chapterRepository = chapterRepository;
-        this.categoryRepository = categoryRepository;
-        this.translatorGroupRepository = translatorGroupRepository;
-        this.userRepository = userRepository;
-        this.translatorGroupsService = translatorGroupsService;
-    }
 
     public Map<String, Object> create(CreateBookRequest request) {
         Book book = Book.builder()
@@ -107,7 +95,7 @@ public class BooksService {
 
     public Map<String, Object> findOne(String id, String limit) {
         Book book = bookRepository.findById(id)
-            .orElseThrow(() -> new NotFoundException("Book not found"));
+            .orElseThrow(() -> new AppException(ErrorCode.BOOK_NOT_FOUND));
 
         int chapterLimit = "all".equalsIgnoreCase(limit) ? Integer.MAX_VALUE : QueryHelper.parseInt(limit, 3);
         return enrichBook(book, chapterLimit);
@@ -142,7 +130,7 @@ public class BooksService {
 
     public Map<String, Object> update(UpdateBookRequest request) {
         Book book = bookRepository.findById(request.getId())
-            .orElseThrow(() -> new NotFoundException("Book not found"));
+            .orElseThrow(() -> new AppException(ErrorCode.BOOK_NOT_FOUND));
 
         if (request.getBookTitle() != null) book.setBookTitle(request.getBookTitle());
         if (request.getDescription() != null) book.setDescription(request.getDescription());
@@ -163,7 +151,7 @@ public class BooksService {
 
     public Map<String, Object> remove(String id) {
         Book book = bookRepository.findById(id)
-            .orElseThrow(() -> new NotFoundException("Book not found"));
+            .orElseThrow(() -> new AppException(ErrorCode.BOOK_NOT_FOUND));
         bookRepository.delete(book);
         return Map.of("deleted", true, "_id", id);
     }
@@ -185,9 +173,9 @@ public class BooksService {
 
     public Map<String, Object> likeBook(String bookId, String userId) {
         Book book = bookRepository.findById(bookId)
-            .orElseThrow(() -> new NotFoundException("Book not found"));
+            .orElseThrow(() -> new AppException(ErrorCode.BOOK_NOT_FOUND));
         User user = userRepository.findById(userId)
-            .orElseThrow(() -> new NotFoundException("User not found"));
+            .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
 
         if (!book.getLikes().contains(userId)) {
             book.getLikes().add(userId);
@@ -201,14 +189,14 @@ public class BooksService {
             userRepository.save(user);
         }
 
-        return Map.of("code", 200, "message", "Liked", "data", enrichBook(book, 3));
+        return enrichBook(book, 3);
     }
 
     public Map<String, Object> unlikeBook(String bookId, String userId) {
         Book book = bookRepository.findById(bookId)
-            .orElseThrow(() -> new NotFoundException("Book not found"));
+            .orElseThrow(() -> new AppException(ErrorCode.BOOK_NOT_FOUND));
         User user = userRepository.findById(userId)
-            .orElseThrow(() -> new NotFoundException("User not found"));
+            .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
 
         book.getLikes().remove(userId);
         user.getLikeBooks().remove(bookId);
@@ -219,7 +207,7 @@ public class BooksService {
         bookRepository.save(book);
         userRepository.save(user);
 
-        return Map.of("code", 200, "message", "Unliked", "data", enrichBook(book, 3));
+        return enrichBook(book, 3);
     }
 
     private Map<String, Object> enrichBook(Book book, int chapterLimit) {
