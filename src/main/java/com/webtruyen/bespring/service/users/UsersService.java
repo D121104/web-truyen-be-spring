@@ -21,6 +21,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -72,12 +73,22 @@ public class UsersService {
         return sanitize(saved);
     }
 
+    /**
+     * [SEC] Cộng coin sử dụng MongoDB $inc operator — atomic, không có race condition.
+     * Pattern read-then-write cũ có thể mất coin khi 2 payment hoàn thành cùng lúc.
+     *
+     * Ví dụ lỗi (pattern cũ):
+     *   Thread A đọc balance=200k  → ghi 250k
+     *   Thread B đọc balance=200k  → ghi 300k  ← mất 50k của Thread A!
+     *
+     * Sau khi sửa: MongoDB thực hiện {$inc: {coin: amount}} — luôn chính xác.
+     */
     public void addCoin(String userId, int coin) {
-        User user = findUserById(userId);
-        int currentCoin = user.getCoin() == null ? 0 : user.getCoin();
-        user.setCoin(currentCoin + coin);
-        user.setUpdatedAt(Instant.now());
-        userRepository.save(user);
+        Query query = new Query(Criteria.where("_id").is(userId));
+        Update update = new Update()
+                .inc("coin", coin)
+                .set("updatedAt", Instant.now());
+        mongoTemplate.updateFirst(query, update, User.class);
     }
 
     public void updateUserName(String email, String name) {

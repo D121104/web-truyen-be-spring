@@ -12,11 +12,13 @@ import com.webtruyen.bespring.security.CurrentUser;
 import com.webtruyen.bespring.service.users.UsersService;
 import com.webtruyen.bespring.shared.model.Payment;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.data.domain.Sort;
 
+import jakarta.annotation.PostConstruct;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.net.URI;
@@ -31,26 +33,47 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PaymentService {
+
+    /**
+     * Prefix cho mọi Redis key thuộc payment module — tránh collision với module
+     * khác
+     */
+    private static final String REDIS_NS = "payment:";
+
+    /** Prefix dùng để đánh dấu 1 orderCode đã được credit (idempotency lock) */
+    private static final String CREDIT_LOCK_NS = "payment:credited:";
 
     private final StringRedisTemplate stringRedisTemplate;
     private final ObjectMapper objectMapper;
     private final UsersService usersService;
     private final PaymentRepository paymentRepository;
-    private final HttpClient httpClient = HttpClient.newHttpClient();
+
+    /**
+     * HttpClient dùng chung với timeout cứng 15 giây — tránh thread block vô hạn
+     */
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(15))
+            .build();
 
     @Value("${app.payos.url}")
     private String payosUrl;
 
-    @Value("${app.payos.api-key:}")
+    @Value("${app.payos.api-key}")
     private String payosApiKey;
 
-    @Value("${app.payos.client-id:}")
+    @Value("${app.payos.client-id}")
     private String payosClientId;
 
-    @Value("${app.payos.checksum-key:}")
+    /**
+     * [SEC] Không fallback về chuỗi rỗng — nếu key chưa set thì startup sẽ fail rõ
+     * ràng.
+     * HMAC với key rỗng vẫn tính được nhưng hoàn toàn không bảo mật.
+     */
+    @Value("${app.payos.checksum-key}")
     private String checksumKey;
 
     @Value("${app.frontend-url:http://localhost:3000}")
@@ -58,6 +81,25 @@ public class PaymentService {
 
     @Value("${app.backend-url:http://localhost:8080}")
     private String backendUrl;
+
+    /**
+     * [SEC] Fail-fast: nếu bất kỳ key thanh toán nào bị trống thì tắt ứng dụng ngay
+     * lúc khởi động.
+     * Tránh tình huống deploy thiếu env và khóa HMAC vớn vời hoạt động bình thường.
+     */
+    @PostConstruct
+    public void validatePayosConfig() {
+        if (checksumKey == null || checksumKey.isBlank()) {
+            throw new IllegalStateException("[PAYMENT] app.payos.checksum-key is not configured. " +
+                    "Set the CHECKSUM_KEY environment variable before starting the application.");
+        }
+        if (payosApiKey == null || payosApiKey.isBlank()) {
+            throw new IllegalStateException("[PAYMENT] app.payos.api-key is not configured.");
+        }
+        if (payosClientId == null || payosClientId.isBlank()) {
+            throw new IllegalStateException("[PAYMENT] app.payos.client-id is not configured.");
+        }
+    }
 
     @SuppressWarnings("unchecked")
     public Map<String, Object> create(CreatePaymentRequest request, CurrentUser currentUser) {
@@ -91,6 +133,7 @@ public class PaymentService {
                     .header("x-api-key", payosApiKey)
                     .header("x-client-id", payosClientId)
                     .header("Content-Type", "application/json")
+                    .timeout(Duration.ofSeconds(15))
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build();
 
@@ -114,9 +157,9 @@ public class PaymentService {
                         .build();
                 paymentRepository.save(payment);
 
-                // Cache vào Redis cho callback nhanh
+                // [SEC] Redis key có namespace "payment:" — tránh collision với module khác
                 stringRedisTemplate.opsForValue().set(
-                        String.valueOf(orderCode),
+                        REDIS_NS + orderCode,
                         objectMapper.writeValueAsString(Map.of(
                                 "userId", currentUser.id(),
                                 "orderCode", orderCode,
@@ -135,18 +178,34 @@ public class PaymentService {
 
     @SuppressWarnings("unchecked")
     public boolean checkPayment(String id) {
-        String key = String.valueOf(id);
-        String cached = stringRedisTemplate.opsForValue().get(key);
+        String cacheKey = REDIS_NS + id;
+        String cached = stringRedisTemplate.opsForValue().get(cacheKey);
+
         if (cached == null) {
+            int orderCode;
+            try {
+                orderCode = Integer.parseInt(id);
+            } catch (NumberFormatException ex) {
+                throw new AppException(ErrorCode.PAYMENT_NOT_FOUND);
+            }
+
+            Payment existing = paymentRepository.findByOrderCode(orderCode)
+                    .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_NOT_FOUND));
+
+            if ("PAID".equals(existing.getStatus())) {
+                return true;
+            }
             throw new AppException(ErrorCode.PAYMENT_NOT_FOUND);
         }
 
         try {
+
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(payosUrl + "/v2/payment-requests/" + id))
                     .header("x-api-key", payosApiKey)
                     .header("x-client-id", payosClientId)
                     .header("Content-Type", "application/json")
+                    .timeout(Duration.ofSeconds(15))
                     .GET()
                     .build();
 
@@ -161,7 +220,6 @@ public class PaymentService {
             String status = String.valueOf(data.get("status"));
 
             if (!"PAID".equals(status)) {
-                // Cập nhật trạng thái payment trong MongoDB
                 int orderCode = Integer.parseInt(id);
                 paymentRepository.findByOrderCode(orderCode).ifPresent(payment -> {
                     payment.setStatus(status);
@@ -174,12 +232,28 @@ public class PaymentService {
             Map<String, Object> cachedData = objectMapper.readValue(cached, new TypeReference<>() {
             });
             String userId = String.valueOf(cachedData.get("userId"));
-            int amount = ((Number) data.get("amount")).intValue();
+            int cachedAmount = ((Number) cachedData.get("amount")).intValue();
+            int payosAmount = ((Number) data.get("amount")).intValue();
 
-            usersService.addCoin(userId, amount);
-            stringRedisTemplate.delete(key);
+            if (cachedAmount != payosAmount) {
+                log.warn("[PAYMENT] Amount mismatch on verify: orderCode={} cached={} payos={}",
+                        id, cachedAmount, payosAmount);
+                throw new AppException(ErrorCode.PAYMENT_CHECK_FAILED);
+            }
 
-            // Cập nhật trạng thái payment thành PAID trong MongoDB
+            String creditLockKey = CREDIT_LOCK_NS + id;
+            Boolean acquired = stringRedisTemplate.opsForValue()
+                    .setIfAbsent(creditLockKey, "1", Duration.ofHours(48));
+
+            if (Boolean.TRUE.equals(acquired)) {
+                usersService.addCoin(userId, payosAmount);
+                log.info("[PAYMENT] Coin credited via /check: userId={} amount={} orderCode={}",
+                        userId, payosAmount, id);
+            } else {
+                log.info("[PAYMENT] Duplicate credit skipped (webhook already processed): orderCode={}", id);
+            }
+
+            stringRedisTemplate.delete(cacheKey);
             int orderCode = Integer.parseInt(id);
             paymentRepository.findByOrderCode(orderCode).ifPresent(payment -> {
                 payment.setStatus("PAID");
@@ -192,6 +266,7 @@ public class PaymentService {
         } catch (AppException e) {
             throw e;
         } catch (Exception e) {
+            log.error("[PAYMENT] checkPayment error for orderCode={}: {}", id, e.getMessage());
             throw new AppException(ErrorCode.PAYMENT_CHECK_FAILED);
         }
     }

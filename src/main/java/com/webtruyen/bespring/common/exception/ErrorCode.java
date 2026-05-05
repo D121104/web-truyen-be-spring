@@ -57,6 +57,7 @@ public enum ErrorCode {
     PAYMENT_REQUEST_FAILED(1902, "Yêu cầu thanh toán thất bại", HttpStatus.BAD_REQUEST),
     PAYMENT_CHECK_FAILED(1903, "Kiểm tra thanh toán thất bại", HttpStatus.BAD_REQUEST),
     PAYMENT_NOT_COMPLETED(1904, "Thanh toán chưa hoàn tất", HttpStatus.BAD_REQUEST),
+    PAYMENT_AMOUNT_MISMATCH(1905, "Số tiền thanh toán không khớp — giao dịch bị từ chối", HttpStatus.BAD_REQUEST),
 
     // Lịch sử mua
     BUY_HISTORY_NOT_FOUND(2101, "Không tìm thấy lịch sử mua", HttpStatus.NOT_FOUND),
