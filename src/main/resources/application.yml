@@ -1,0 +1,53 @@
+server:
+  port: ${PORT:8080}
+  servlet:
+    context-path: /api
+
+spring:
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/web_truyen}
+    redis:
+      url: ${REDIS_URL:redis://localhost:6379}
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USER:}
+    password: ${MAIL_PASS:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+  thymeleaf:
+    prefix: classpath:/templates/
+    suffix: .html
+    mode: HTML
+
+app:
+  frontend-url: ${FRONTEND_URL:http://localhost:3000}
+  jwt:
+    secret: ${JWT_SECRET:change-me}
+    access-expired: ${JWT_ACCESS_TOKEN_EXPIRED:100d}
+    refresh-secret: ${JWT_REFRESH_SECRET:change-me-refresh}
+    refresh-expired: ${JWT_REFRESH_EXPIRES_IN:100d}
+  cloudinary:
+    cloud-name: ${CLOUD_NAME:}
+    api-key: ${API_KEY:}
+    api-secret: ${API_SECRET:}
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
+    callback-url: ${GOOGLE_CALLBACK_URL:http://localhost:8080/api/auth/google/callback}
+  payos:
+    client-id: ${CLIENT_ID:}
+    api-key: ${API_KEY_PAYOS:}
+    checksum-key: ${CHECKSUM_KEY:}
+    url: ${PAYOS_URL:https://api-merchant.payos.vn}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

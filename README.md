@@ -1,7 +1,5 @@
 # Web Truyen Backend (Spring Boot)
 
-This project is a migration of `E:\web_truyen\backend` (NestJS + MongoDB + Redis) to Spring Boot.
-
 ## Tech Stack
 
 - Java 21
@@ -29,7 +27,7 @@ App base URL: `http://localhost:8080/api`
 
 - `GET /health` -> `{ "status": "ok" }`
 
-## Migrated Modules
+## Modules
 
 - Auth
 - Users
